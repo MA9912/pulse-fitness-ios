@@ -38,13 +38,18 @@ jobs:
           {
             if [ ! -d ios/Pulse ] && [ -f bundle.tar.gz.b64 ]; then
               python3 - <<'PY'
-          import base64
+          import base64, tarfile
           raw = open('bundle.tar.gz.b64', 'rb').read()
           data = base64.b64decode(b''.join(raw.split()))
           open('/tmp/ios-src.tgz', 'wb').write(data)
           print('bundle bytes:', len(data))
+          with tarfile.open('/tmp/ios-src.tgz', 'r:gz') as tf:
+              try:
+                  tf.extractall('.', filter='data')
+              except TypeError:
+                  tf.extractall('.')
+          print('extracted with python tarfile')
           PY
-              tar -xzf /tmp/ios-src.tgz
             fi
             find ios -maxdepth 4 -type f | sort
           } 2>&1 | tee /tmp/step-restore.log
