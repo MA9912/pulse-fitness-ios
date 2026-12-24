@@ -1,0 +1,25 @@
+run: 51598703153
+date: Thu Dec 24 13:52:36 UTC 2026
+commit: 07989343e8056c7f827b6ce822524f8d695c8f1b
+===== /tmp/step-restore.log =====
+bundle bytes: 27433
+Traceback (most recent call last):
+  File "<stdin>", line 6, in <module>
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/tarfile.py", line 1976, in open
+    return func(name, filemode, fileobj, **kwargs)
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/tarfile.py", line 2038, in gzopen
+    t = cls.taropen(name, mode, fileobj, **kwargs)
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/tarfile.py", line 2015, in taropen
+    return cls(name, mode, fileobj, **kwargs)
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/tarfile.py", line 1860, in __init__
+    self.firstmember = self.next()
+                       ~~~~~~~~~^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/tarfile.py", line 2931, in next
+    raise ReadError(f'zlib error: {e}') from None
+tarfile.ReadError: zlib error: Error -3 while decompressing data: invalid distances set
+===== env =====
+Xcode 16.4
+Build version 16F6
+ProductName:		macOS
+ProductVersion:		15.8.3
+BuildVersion:		24H241
