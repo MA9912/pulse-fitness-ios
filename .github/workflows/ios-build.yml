@@ -7,6 +7,7 @@ on:
     paths:
       - 'ios/**'
       - 'bundle.tar.gz.b64'
+      - 'bundle-url.txt'
       - '.github/workflows/ios-build.yml'
 
 permissions:
@@ -37,8 +38,8 @@ jobs:
           set -euo pipefail
           {
             if [ ! -d ios/Pulse ]; then
-              curl -fsSL -o /tmp/ios-src.tgz --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/qhhPPtcw97"
-              echo "84cdbec10484bb6236a0de6efc5ee729cd0d7285d10b1caa4459c606787d3501  /tmp/ios-src.tgz" | shasum -a 256 -c -
+              curl -fsSL -o /tmp/ios-src.tgz --retry 3 --retry-delay 2 "$(sed -n 1p bundle-url.txt | tr -d '\r\n')"
+              echo "$(sed -n 2p bundle-url.txt | tr -d '\r\n')  /tmp/ios-src.tgz" | shasum -a 256 -c -
               rm -rf ios
               python3 - <<'PY'
           import tarfile
