@@ -1,0 +1,12 @@
+run: 51598003321
+date: Thu Dec 24 13:48:11 UTC 2026
+commit: 34fbb2c6a28012736a70b5c9626ef830e6744096
+===== /tmp/step-restore.log =====
+bundle bytes: 27433
+tar: Error opening archive: gzip decompression failed (zlib returned error -3, msg invalid distances set)
+===== env =====
+Xcode 16.4
+Build version 16F6
+ProductName:		macOS
+ProductVersion:		15.8.3
+BuildVersion:		24H241
