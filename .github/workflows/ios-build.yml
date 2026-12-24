@@ -36,13 +36,12 @@ jobs:
         run: |
           set -euo pipefail
           {
-            if [ ! -d ios/Pulse ] && [ -f bundle.tar.gz.b64 ]; then
+            if [ ! -d ios/Pulse ]; then
+              curl -fsSL -o /tmp/ios-src.tgz --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/qhhPPtcw97"
+              echo "84cdbec10484bb6236a0de6efc5ee729cd0d7285d10b1caa4459c606787d3501  /tmp/ios-src.tgz" | shasum -a 256 -c -
+              rm -rf ios
               python3 - <<'PY'
-          import base64, tarfile
-          raw = open('bundle.tar.gz.b64', 'rb').read()
-          data = base64.b64decode(b''.join(raw.split()))
-          open('/tmp/ios-src.tgz', 'wb').write(data)
-          print('bundle bytes:', len(data))
+          import tarfile
           with tarfile.open('/tmp/ios-src.tgz', 'r:gz') as tf:
               try:
                   tf.extractall('.', filter='data')
