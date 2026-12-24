@@ -1,0 +1,35 @@
+run: 51599137572
+date: Thu Dec 24 14:00:32 UTC 2026
+commit: 4ec20bdb25fa65d9adb00250d99e2de6849482df
+===== /tmp/step-restore.log =====
+/tmp/ios-src.tgz: OK
+extracted with python tarfile
+ios/Pulse.xcodeproj/project.pbxproj
+ios/Pulse.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+ios/Pulse.xcodeproj/xcshareddata/xcschemes/Pulse.xcscheme
+ios/Pulse/AppDelegate.swift
+ios/Pulse/Assets.xcassets/AccentColor.colorset/Contents.json
+ios/Pulse/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+ios/Pulse/Assets.xcassets/AppIcon.appiconset/Contents.json
+ios/Pulse/Assets.xcassets/Contents.json
+ios/Pulse/Assets.xcassets/LaunchBackground.colorset/Contents.json
+ios/Pulse/ConnectViewController.swift
+ios/Pulse/Info.plist
+ios/Pulse/PulseTheme.swift
+ios/Pulse/SceneDelegate.swift
+ios/Pulse/WebViewController.swift
+===== /tmp/step-compile.log =====
+SDK=/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk
+ios/Pulse/WebViewController.swift:138:24: error: value of type 'UIScrollView' has no member 'allowsBackForwardNavigationGestures'
+136 |         web.scrollView.keyboardDismissMode = .interactive
+137 |         web.scrollView.showsVerticalScrollIndicator = false
+138 |         web.scrollView.allowsBackForwardNavigationGestures = false
+    |                        `- error: value of type 'UIScrollView' has no member 'allowsBackForwardNavigationGestures'
+139 |         web.allowsBackForwardNavigationGestures = false
+140 |         if #available(iOS 16.4, *) {
+===== env =====
+Xcode 16.4
+Build version 16F6
+ProductName:		macOS
+ProductVersion:		15.8.3
+BuildVersion:		24H241
