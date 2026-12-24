@@ -1,0 +1,227 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'bundle.tar.gz.b64'
+      - '.github/workflows/ios-build.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ios-ipa
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Pulse.app (unsigned)
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode and Swift versions
+        run: |
+          xcodebuild -version
+          swift --version
+          sw_vers
+
+      - name: Restore ios sources from bundle
+        run: |
+          set -euo pipefail
+          {
+            if [ ! -d ios/Pulse ] && [ -f bundle.tar.gz.b64 ]; then
+              python3 - <<'PY'
+          import base64
+          raw = open('bundle.tar.gz.b64', 'rb').read()
+          data = base64.b64decode(b''.join(raw.split()))
+          open('/tmp/ios-src.tgz', 'wb').write(data)
+          print('bundle bytes:', len(data))
+          PY
+              tar -xzf /tmp/ios-src.tgz
+            fi
+            find ios -maxdepth 4 -type f | sort
+          } 2>&1 | tee /tmp/step-restore.log
+
+      - name: Compile Swift shell (iphoneos arm64)
+        run: |
+          set -euo pipefail
+          {
+            SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+            echo "SDK=$SDK"
+            rm -rf build
+            mkdir -p build
+            xcrun --sdk iphoneos swiftc \
+              -parse-as-library \
+              -target arm64-apple-ios15.0 \
+              -sdk "$SDK" \
+              -O \
+              -module-name Pulse \
+              -framework UIKit \
+              -framework WebKit \
+              ios/Pulse/AppDelegate.swift \
+              ios/Pulse/SceneDelegate.swift \
+              ios/Pulse/PulseTheme.swift \
+              ios/Pulse/ConnectViewController.swift \
+              ios/Pulse/WebViewController.swift \
+              -o build/Pulse
+            file build/Pulse
+            otool -L build/Pulse
+            ls -lh build/Pulse
+          } 2>&1 | tee /tmp/step-compile.log
+
+      - name: Assemble and package unsigned IPA
+        run: |
+          set -euo pipefail
+          {
+            APP=build/Pulse.app
+            rm -rf "$APP" Payload Pulse-unsigned.ipa
+            mkdir -p "$APP"
+            cp build/Pulse "$APP/Pulse"
+            chmod +x "$APP/Pulse"
+
+            xcrun actool ios/Pulse/Assets.xcassets \
+              --compile "$APP" \
+              --platform iphoneos \
+              --minimum-deployment-target 15.0 \
+              --app-icon AppIcon \
+              --output-partial-info-plist build/partial-info.plist
+            echo "--- actool outputs ---"
+            ls -la "$APP"
+            echo "--- partial info ---"
+            cat build/partial-info.plist || true
+
+            python3 - <<'PY'
+          import plistlib, subprocess, os, re
+
+          src = 'ios/Pulse/Info.plist'
+          with open(src, 'rb') as f:
+              info = plistlib.load(f)
+
+          # 把 Xcode 工程里的 $(BUILD_SETTING) 占位符换成实际值
+          subs = {
+              '$(EXECUTABLE_NAME)': 'Pulse',
+              '$(PRODUCT_NAME)': 'Pulse',
+              '$(TARGET_NAME)': 'Pulse',
+              '$(PRODUCT_BUNDLE_IDENTIFIER)': 'com.ma9912.pulse',
+              '$(MARKETING_VERSION)': '1.0.0',
+              '$(CURRENT_PROJECT_VERSION)': '1',
+              '$(PRODUCT_MODULE_NAME)': 'Pulse',
+          }
+          def walk(v):
+              if isinstance(v, str):
+                  for k, s in subs.items():
+                      v = v.replace(k, s)
+                  return v
+              if isinstance(v, list):
+                  return [walk(x) for x in v]
+              if isinstance(v, dict):
+                  return {walk(k): walk(x) for k, x in v.items()}
+              return v
+          info = walk(info)
+
+          # 合并 actool 生成的图标信息（CFBundleIconName / CFBundleIcons）
+          partial = 'build/partial-info.plist'
+          if os.path.exists(partial):
+              try:
+                  with open(partial, 'rb') as f:
+                      p = plistlib.load(f)
+                  for k, v in p.items():
+                      if k.startswith('CFBundleIcon'):
+                          info[k] = v
+                  print('merged partial keys:', [k for k in p if k.startswith('CFBundleIcon')])
+              except Exception as e:
+                  print('partial merge skipped:', e)
+
+          # 补齐真机运行 / 自签安装所需的平台字段（xcodebuild 会自动注入，这里手动补上）
+          sdk_ver = subprocess.check_output(['xcrun', '--sdk', 'iphoneos', '--show-sdk-version'], text=True).strip()
+          sdk_build = subprocess.check_output(['xcrun', '--sdk', 'iphoneos', '--show-sdk-build-version'], text=True).strip()
+          xc_out = subprocess.check_output(['xcodebuild', '-version'], text=True).splitlines()
+          xc_ver = xc_out[0].split()[-1]
+          xc_build = xc_out[1].split()[-1] if len(xc_out) > 1 else ''
+          info.setdefault('CFBundleSupportedPlatforms', ['iPhoneOS'])
+          info.setdefault('MinimumOSVersion', '15.0')
+          info.setdefault('UIDeviceFamily', [1])
+          info.setdefault('DTPlatformName', 'iphoneos')
+          info.setdefault('DTPlatformVersion', sdk_ver)
+          info.setdefault('DTSDKName', 'iphoneos' + sdk_ver)
+          info.setdefault('DTSDKVersion', sdk_ver)
+          info.setdefault('DTSDKBuild', sdk_build)
+          info.setdefault('DTCompiler', 'com.apple.compilers.llvm.clang.1_0')
+          digits = re.sub(r'[^0-9]', '', xc_ver)
+          if len(digits) >= 2:
+              info.setdefault('DTXcode', (digits + '00')[:4])
+          info.setdefault('DTXcodeBuild', xc_build)
+          info.setdefault('UIApplicationSupportsIndirectInputEvents', True)
+          info.setdefault('CFBundleIconName', 'AppIcon')
+
+          with open('build/Pulse.app/Info.plist', 'wb') as f:
+              plistlib.dump(info, f, sort_keys=False)
+          print('Info.plist written, bundle id =', info.get('CFBundleIdentifier'))
+          PY
+            plutil -lint "$APP/Info.plist"
+            plutil -p "$APP/Info.plist" | head -70
+
+            mkdir -p Payload
+            cp -R "$APP" Payload/Pulse.app
+            zip -qry Pulse-unsigned.ipa Payload
+            ls -lh Pulse-unsigned.ipa
+            unzip -l Pulse-unsigned.ipa | head -40
+            shasum -a 256 Pulse-unsigned.ipa
+          } 2>&1 | tee /tmp/step-package.log
+
+      - name: Upload unsigned IPA artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pulse-unsigned-ipa
+          path: Pulse-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release with IPA
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          {
+            gh release delete v1.0.0-ios --yes --cleanup-tag || true
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/v1.0.0-ios" || true
+            gh release create v1.0.0-ios Pulse-unsigned.ipa \
+              --target "$GITHUB_SHA" \
+              --title "PULSE 运动健身打卡 iOS 未签名 IPA v1.0.0" \
+              --notes "PULSE 运动健身打卡 App 的 iOS 原生外壳（WKWebView）未签名 IPA，Bundle ID com.ma9912.pulse，最低 iOS 15，仅 iPhone 竖屏。用免费 Apple ID 通过爱思助手 / Sideloadly 自签后安装到 iPhone；App 连接电脑上运行 start-lan.bat 启动的 PULSE 服务（同一 Wi-Fi）。"
+          } 2>&1 | tee /tmp/step-release.log
+
+      - name: Publish failure log to ci-logs branch
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          LOG=/tmp/ci-failure.log
+          {
+            echo "run: $GITHUB_RUN_ID"
+            echo "date: $(date -u)"
+            echo "commit: $GITHUB_SHA"
+            for f in /tmp/step-restore.log /tmp/step-compile.log /tmp/step-package.log /tmp/step-release.log; do
+              if [ -f "$f" ]; then echo "===== $f ====="; tail -n 300 "$f"; fi
+            done
+            echo "===== env ====="
+            xcodebuild -version || true
+            sw_vers || true
+          } > "$LOG" 2>&1
+          tail -n 60 "$LOG" || true
+          B64=$(base64 -i "$LOG" | tr -d '\n')
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/ci-logs" -f sha="$GITHUB_SHA" >/dev/null 2>&1 || true
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/logs/run-${GITHUB_RUN_ID}.log" \
+            -f message="ci log ${GITHUB_RUN_ID}" \
+            -f content="$B64" \
+            -f branch="ci-logs"
